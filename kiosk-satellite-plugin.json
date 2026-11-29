@@ -3,11 +3,11 @@
   "apiVersion": 1,
   "id": "neural-tree-voice-skin",
   "name": "Neural Tree",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "minAndroidSdk": 24,
   "minAppVersion": "2026.10.30",
   "entryClass": "skin.tree.TreePlugin",
-  "description": "A voice skin with a tree of light. Its trunk and branches are links and nodes: your voice comes in at the leaves and runs down to the roots, synapses fire along its branches, a few at rest and a storm of them while the assistant thinks, and the answer rises from the roots and out through the crown. Beside it is the conversation: what was said, the answer as it arrives and what was done. For two speakers you choose, an owl or a raven flies in and perches on the low branch, from a Home Assistant sensor that names who is speaking.",
+  "description": "A voice skin with a tree of light. Its trunk and branches are links and nodes, a fine strand of light hangs from every leaf and motes drift up around it: your voice comes in at the leaves and runs down to the roots, synapses fire along its branches, a few at rest and a storm of them while the assistant thinks, and the answer rises from the roots and out through the crown. Beside it is the conversation: what was said, the answer as it arrives and what was done. For two speakers you choose, an owl or a raven flies in and perches on the low branch, from a Home Assistant sensor that names who is speaking.",
   "author": "IGallowayI",
   "license": "Apache-2.0",
   "capabilities": [

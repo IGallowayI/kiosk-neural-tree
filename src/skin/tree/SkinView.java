@@ -297,7 +297,7 @@ final class SkinView extends FrameLayout {
 
     /**
      * The tree: a trunk and branches of links and nodes, grown once from a fixed seed so it is the same tree every
-     * time. Synapses fire along its branches, a few at rest and a storm of them while the assistant thinks. Your
+     * time. A strand of light hangs from every leaf and motes drift up around it. Synapses fire along its branches, a few at rest and a storm of them while the assistant thinks. Your
      * voice lights it from the leaves down and the answer from the roots up. A bird can fly in and
      * perch on the low branch for a speaker you choose. Nothing jumps: every value eases toward its target.
      */
@@ -500,6 +500,24 @@ final class SkinView extends FrameLayout {
             }
 
             if (!docked) {
+                // A pool of light at the roots, and motes drifting slowly up through the air around the tree.
+                for (int i = 3; i >= 1; i--) {
+                    fill.setColor(alpha(accent, 0.035f + 0.02f * breath));
+                    box.set(ox - r * 0.22f * i, oy - r * 0.035f * i, ox + r * 0.22f * i, oy + r * 0.05f * i);
+                    canvas.drawOval(box, fill);
+                }
+                for (int i = 0; i < 22; i++) {
+                    float rise = (float) ((now / (11000.0 + i * 830.0) + i * 0.618) % 1.0);
+                    float mx = ox + r * (((i * 53) % 37) / 18f - 1f) * 0.92f + (float) Math.sin(now / 2100.0 + i * 1.9) * r * 0.035f;
+                    float my = oy + r * 0.05f - rise * r * 1.75f;
+                    float glim = (float) (0.5 + 0.5 * Math.sin(now / 700.0 + i * 2.7));
+                    float seen = (float) Math.sin(Math.PI * rise) * (0.25f + 0.45f * glim + 0.3f * active * lv);
+                    fill.setColor(alpha(i % 3 == 0 ? second : accent, seen * 0.35f));
+                    canvas.drawCircle(mx, my, thin * 2.4f, fill);
+                    fill.setColor(alpha(ink, seen));
+                    canvas.drawCircle(mx, my, thin * 0.8f, fill);
+                }
+
                 // The net between the leaves. It pulses while thinking.
                 stroke.setStrokeWidth(thin * 0.8f);
                 for (int i = 0; i < webs; i++) {
@@ -520,6 +538,33 @@ final class SkinView extends FrameLayout {
                 stroke.setStrokeWidth(thin * (0.55f + 0.52f * d) * (docked ? 0.8f : 1f) * (1f + 0.35f * voice));
                 stroke.setColor(alpha(mix(steel, accent, 0.25f + 0.12f * (5 - d) + 0.45f * voice), 0.55f + 0.07f * d + 0.3f * voice));
                 canvas.drawLine(x1, y1, x2, y2, stroke);
+            }
+
+            // From every leaf hangs a fine strand of light, swaying, brightest at the leaf and fading as it falls.
+            if (!docked) {
+                for (int i = 0; i < leafCount; i++) {
+                    int at = leaves[i];
+                    float voice = voiceAt(height(toY[at]));
+                    int tone = i % 3 == 0 ? second : accent;
+                    float px = 0, py = 0;
+                    for (int step = 0; step <= 5; step++) {
+                        hang(at, step / 5f);
+                        if (step > 0) {
+                            float fade = 1f - (step - 0.5f) / 5f;
+                            stroke.setStrokeWidth(thin * (0.55f + 0.5f * voice));
+                            stroke.setColor(alpha(tone, (0.10f + 0.42f * fade) * (0.75f + 0.6f * voice)));
+                            canvas.drawLine(px, py, atX, atY, stroke);
+                        }
+                        px = atX;
+                        py = atY;
+                    }
+                    // A bead of light at the end of the strand, glimmering on its own beat.
+                    float glim = (float) (0.5 + 0.5 * Math.sin(now / 900.0 + i * 2.1));
+                    fill.setColor(alpha(tone, 0.10f + 0.16f * glim + 0.25f * voice));
+                    canvas.drawCircle(px, py, thin * 2.6f, fill);
+                    fill.setColor(alpha(ink, 0.30f + 0.45f * glim + 0.25f * voice));
+                    canvas.drawCircle(px, py, thin * 0.9f, fill);
+                }
             }
 
             // Where branches meet.
@@ -586,10 +631,15 @@ final class SkinView extends FrameLayout {
                     float arrive = inward ? 1f - p / 0.18f : (p - 0.82f) / 0.18f;
                     if (arrive > 0) {
                         float lx = sx(toX[leaf], toY[leaf]), ly = sy(toY[leaf]);
-                        fill.setColor(alpha(lit, weight * arrive * 0.35f));
-                        canvas.drawCircle(lx, ly, thin * 6f, fill);
-                        fill.setColor(alpha(ink, weight * arrive));
-                        canvas.drawCircle(lx, ly, thin * 2.2f, fill);
+                        float bright = (float) Math.sin(Math.PI * Math.min(1, arrive));
+                        fill.setColor(alpha(lit, weight * bright * 0.30f));
+                        canvas.drawCircle(lx, ly, thin * 5f, fill);
+                        // Then it runs on down the strand as a falling drop, or up it on the way in.
+                        hang(leaf, Math.min(1, arrive));
+                        fill.setColor(alpha(lit, weight * bright * 0.40f));
+                        canvas.drawCircle(atX, atY, thin * 3.6f, fill);
+                        fill.setColor(alpha(ink, weight * bright));
+                        canvas.drawCircle(atX, atY, thin * 1.6f, fill);
                     }
                 }
             }
@@ -648,6 +698,19 @@ final class SkinView extends FrameLayout {
                 }
                 left -= span[at];
             }
+        }
+
+        /**
+         * A point on the strand hanging from a leaf: 0 is the leaf and 1 its end. Each strand has its own length,
+         * none reaches the ground, and the lower part swings further than the top.
+         */
+        private void hang(int leaf, float t) {
+            float own = ((leaf * 0x9E3779B1) >>> 24) / 255f;
+            float room = Math.max(0.08f, -0.14f - toY[leaf]);
+            float length = Math.min(room, 0.20f + 0.34f * own) * r;
+            float swing = ((float) Math.sin(now / 1900.0 + leaf * 1.3) * 0.030f + (float) Math.sin(now / 5300.0 + leaf * 0.4) * 0.022f) * r;
+            atX = sx(toX[leaf], toY[leaf]) + swing * t * t;
+            atY = sy(toY[leaf]) + length * t;
         }
 
         private void star(Canvas canvas, float x, float y, float big) {

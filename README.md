@@ -5,7 +5,9 @@ A voice skin for [Kiosk Satellite](https://kiosksatellite.com/): a tree of light
 ![The skin answering a question](assets/voice-skin.png)
 
 On one side stands a tree whose trunk and branches are links and nodes. Pulses fire along them all the time,
-a few at rest, each running the whole way between the root and a leaf with a fading tail.
+a few at rest, each running the whole way between the root and a leaf with a fading tail. From every leaf hangs a fine
+strand of light that sways, and each pulse runs on down its strand as a falling drop. Motes drift up through the
+air around it.
 
 - **Listening:** your voice comes in at the leaves and runs down the branches to the roots.
 - **Thinking:** synapses fire through the branches in a storm, each pulse running from the root to a leaf.
