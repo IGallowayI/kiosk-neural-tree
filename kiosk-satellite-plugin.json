@@ -1,0 +1,93 @@
+{
+  "schemaVersion": 1,
+  "apiVersion": 1,
+  "id": "neural-tree-voice-skin",
+  "name": "Neural Tree",
+  "version": "0.1.0",
+  "minAndroidSdk": 24,
+  "minAppVersion": "2026.10.30",
+  "entryClass": "skin.tree.TreePlugin",
+  "description": "A voice skin with a tree of light. Its trunk and branches are links and nodes: your voice comes in at the leaves and runs down to the roots, signals race along every branch while the assistant thinks, and the answer rises from the roots and out through the crown. Beside it is the conversation: what was said, the answer as it arrives and what was done. For two speakers you choose, an owl or a raven flies in and perches on the low branch, from a Home Assistant sensor that names who is speaking.",
+  "author": "IGallowayI",
+  "license": "Apache-2.0",
+  "capabilities": [
+    "overlay",
+    "host.read",
+    "voice.skin",
+    "voice.text"
+  ],
+  "icon": "icon.png",
+  "voiceSkinThumbnail": "voice-skin.png",
+  "settings": [
+    {
+      "key": "showSpeaker",
+      "type": "boolean",
+      "title": "Show who is speaking",
+      "default": true,
+      "group": "Who is speaking",
+      "description": "Shows the speaker's name under the tree once the request has been heard."
+    },
+    {
+      "key": "speakerEntity",
+      "type": "entity",
+      "title": "Speaker sensor",
+      "default": "",
+      "group": "Who is speaking",
+      "description": "A Home Assistant sensor whose state is the recognised speaker's name, such as this kiosk's Speaker sensor. Leave empty to treat everyone as a guest."
+    },
+    {
+      "key": "guestLabel",
+      "type": "string",
+      "title": "Name for an unrecognised speaker",
+      "default": "Guest",
+      "group": "Who is speaking",
+      "description": "Shown when the sensor names nobody."
+    },
+    {
+      "key": "owlFor",
+      "type": "string",
+      "title": "An owl for",
+      "default": "",
+      "group": "Who is speaking",
+      "description": "A speaker's name. When this person is recognised an owl flies in and perches on the tree, and the tree turns a warm colour. Leave empty for no owl."
+    },
+    {
+      "key": "ravenFor",
+      "type": "string",
+      "title": "A raven for",
+      "default": "",
+      "group": "Who is speaking",
+      "description": "A speaker's name. When this person is recognised a raven flies in and perches on the tree. Leave empty for no raven."
+    },
+    {
+      "key": "showTools",
+      "type": "boolean",
+      "title": "Show what was done",
+      "default": true,
+      "group": "Conversation",
+      "description": "Lists the actions the assistant took under its answer. Needs Show tool use to be on in Voice Satellite."
+    },
+    {
+      "key": "solidBackdrop",
+      "type": "boolean",
+      "title": "Solid backdrop",
+      "default": true,
+      "group": "Appearance",
+      "description": "Keeps the full screen backdrop nearly opaque so the screensaver or dashboard does not show through. Turn off to follow Voice Satellite's Background setting exactly."
+    },
+    {
+      "key": "season",
+      "type": "select",
+      "title": "Seasonal touches",
+      "options": [
+        "Auto",
+        "Off",
+        "Christmas"
+      ],
+      "default": "Auto",
+      "group": "Appearance",
+      "description": "Auto adds a Christmas look from 25 November to 1 January: gentle snowfall, the leaves become fairy lights and a star tops the tree. Christmas shows it all year. Off never does."
+    }
+  ],
+  "commands": []
+}
