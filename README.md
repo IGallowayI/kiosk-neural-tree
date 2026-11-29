@@ -4,10 +4,11 @@ A voice skin for [Kiosk Satellite](https://kiosksatellite.com/): a tree of light
 
 ![The skin answering a question](assets/voice-skin.png)
 
-On one side stands a tree whose trunk and branches are links and nodes.
+On one side stands a tree whose trunk and branches are links and nodes. Pulses fire along them all the time,
+a few at rest, each running the whole way between the root and a leaf with a fading tail.
 
 - **Listening:** your voice comes in at the leaves and runs down the branches to the roots.
-- **Thinking:** signals race along every branch and the net between the leaves pulses.
+- **Thinking:** synapses fire through the branches in a storm, each pulse running from the root to a leaf.
 - **Speaking:** the answer rises from the roots and out through the crown.
 
 On the other side is the conversation: what you said, the answer as it arrives, and the actions that were taken.
@@ -32,8 +33,8 @@ gets the tree alone, and anyone unrecognised is shown as a guest in grey.
 
 ## Seasonal touches
 
-From 25 November to 1 January the tree dresses for Christmas: gentle snowfall, the leaves become fairy lights
-and a star sits at the top. Set **Seasonal touches** to Off to keep it plain, or to Christmas to have it all
+From 25 November to 1 January the tree dresses for Christmas: gentle snowfall, the firing turns red, green and
+gold and a star sits at the top. Set **Seasonal touches** to Off to keep it plain, or to Christmas to have it all
 year.
 
 ## Install

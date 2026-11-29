@@ -297,8 +297,8 @@ final class SkinView extends FrameLayout {
 
     /**
      * The tree: a trunk and branches of links and nodes, grown once from a fixed seed so it is the same tree every
-     * time. Your voice enters at the leaves and runs down to the roots, the answer rises from the roots and out
-     * through the crown, and signals race along every branch while the assistant thinks. A bird can fly in and
+     * time. Synapses fire along its branches, a few at rest and a storm of them while the assistant thinks. Your
+     * voice lights it from the leaves down and the answer from the roots up. A bird can fly in and
      * perch on the low branch for a speaker you choose. Nothing jumps: every value eases toward its target.
      */
     private final class Tree extends View {
@@ -312,7 +312,12 @@ final class SkinView extends FrameLayout {
         private final RectF box = new RectF();
         private final Path shape = new Path();
         private final float[] fromX = new float[MAX], fromY = new float[MAX], toX = new float[MAX], toY = new float[MAX];
-        private final int[] depth = new int[MAX];
+        private final int[] depth = new int[MAX], parent = new int[MAX], leaves = new int[MAX], chain = new int[8];
+        private final float[] span = new float[MAX];
+        private int leafCount;
+        /** How far the firing has run. It only ever moves forward, faster while thinking, so nothing skips. */
+        private float flow;
+        private float atX, atY;
         private final float[] nodeX = new float[MAX], nodeY = new float[MAX], tipX = new float[MAX], tipY = new float[MAX];
         private final int[] nodeDepth = new int[MAX], webFrom = new int[MAX * 2], webTo = new int[MAX * 2];
         private int links, nodes, tips, webs, top;
@@ -338,12 +343,12 @@ final class SkinView extends FrameLayout {
             stroke.setStrokeCap(Paint.Cap.ROUND);
             stroke.setStrokeJoin(Paint.Join.ROUND);
             fill.setStyle(Paint.Style.FILL);
-            grow(0, 0, (float) (-Math.PI / 2), TRUNK, 5);
+            grow(0, 0, (float) (-Math.PI / 2), TRUNK, 5, -1);
             // Roots: a few short links spreading under the trunk.
             float[] roots = {20, 0.154f, 160, 0.154f, 50, 0.11f, 130, 0.11f};
             for (int i = 0; i < roots.length && links < MAX; i += 2) {
                 double a = Math.toRadians(roots[i]);
-                link(0, 0, roots[i + 1] * (float) Math.cos(a), roots[i + 1] * 0.45f * (float) Math.sin(a), 6);
+                link(0, 0, roots[i + 1] * (float) Math.cos(a), roots[i + 1] * 0.45f * (float) Math.sin(a), 6, -1);
             }
             // Fine links between neighbouring leaves, so the crown reads as a net.
             for (int i = 0; i < tips; i++) {
@@ -378,7 +383,10 @@ final class SkinView extends FrameLayout {
             return low + (high - low) * chance();
         }
 
-        private void link(float x, float y, float x2, float y2, int d) {
+        private void link(float x, float y, float x2, float y2, int d, int from) {
+            parent[links] = from;
+            span[links] = (float) Math.hypot(x2 - x, y2 - y);
+            if (d == 0) leaves[leafCount++] = links;
             fromX[links] = x;
             fromY[links] = y;
             toX[links] = x2;
@@ -395,15 +403,16 @@ final class SkinView extends FrameLayout {
         }
 
         /** One branch, then two more from its end, and sometimes a short third. */
-        private void grow(float x, float y, float angle, float length, int d) {
+        private void grow(float x, float y, float angle, float length, int d, int from) {
             if (links >= MAX - 8) return;
             float x2 = x + length * (float) Math.cos(angle), y2 = y + length * (float) Math.sin(angle);
-            link(x, y, x2, y2, d);
+            int self = links;
+            link(x, y, x2, y2, d, from);
             if (d == 0) return;
             float spread = (float) Math.toRadians(between(20, 32));
-            grow(x2, y2, angle - spread + (float) Math.toRadians(between(-6, 6)), length * between(0.70f, 0.80f), d - 1);
-            grow(x2, y2, angle + spread + (float) Math.toRadians(between(-6, 6)), length * between(0.70f, 0.80f), d - 1);
-            if (d >= 3 && chance() < 0.5f) grow(x2, y2, angle + (float) Math.toRadians(between(-8, 8)), length * 0.62f, d - 2);
+            grow(x2, y2, angle - spread + (float) Math.toRadians(between(-6, 6)), length * between(0.70f, 0.80f), d - 1, self);
+            grow(x2, y2, angle + spread + (float) Math.toRadians(between(-6, 6)), length * between(0.70f, 0.80f), d - 1, self);
+            if (d >= 3 && chance() < 0.5f) grow(x2, y2, angle + (float) Math.toRadians(between(-8, 8)), length * 0.62f, d - 2, self);
         }
 
         /** Which bird should be on the branch. Called on the main thread. */
@@ -486,7 +495,7 @@ final class SkinView extends FrameLayout {
 
             // A soft light in the crown, brighter with either voice.
             for (int i = 5; i >= 1; i--) {
-                fill.setColor(alpha(accent, 0.022f + 0.030f * active * lv + 0.012f * breath + 0.015f * think));
+                fill.setColor(alpha(accent, 0.016f + 0.026f * active * lv + 0.008f * breath + 0.012f * think));
                 canvas.drawCircle(ox, oy - r * 0.92f, r * 0.80f * i / 5f, fill);
             }
 
@@ -496,7 +505,7 @@ final class SkinView extends FrameLayout {
                 for (int i = 0; i < webs; i++) {
                     int a = webFrom[i], b = webTo[i];
                     float pulse = (float) (0.5 + 0.5 * Math.sin(now / 240.0 + i * 1.3));
-                    stroke.setColor(alpha(second, 0.26f + 0.40f * think * pulse + 0.25f * voiceAt(1f)));
+                    stroke.setColor(alpha(second, 0.18f + 0.40f * think * pulse + 0.22f * voiceAt(1f)));
                     canvas.drawLine(sx(tipX[a], tipY[a]), sy(tipY[a]), sx(tipX[b], tipY[b]), sy(tipY[b]), stroke);
                 }
             }
@@ -511,15 +520,6 @@ final class SkinView extends FrameLayout {
                 stroke.setStrokeWidth(thin * (0.55f + 0.52f * d) * (docked ? 0.8f : 1f) * (1f + 0.35f * voice));
                 stroke.setColor(alpha(mix(steel, accent, 0.25f + 0.12f * (5 - d) + 0.45f * voice), 0.55f + 0.07f * d + 0.3f * voice));
                 canvas.drawLine(x1, y1, x2, y2, stroke);
-                if (docked) continue;
-                // A signal on the branch: a few drift at rest, all of them race while thinking. They run down
-                // while listening and up otherwise.
-                float show = i % 3 == 0 ? 0.30f + 0.70f * think : think;
-                if (show < 0.02f) continue;
-                float beat = (float) ((now / (2600.0 - 1900.0 * think) + i * 0.137) % 1.0);
-                if (listen > 0.5f) beat = 1f - beat;
-                fill.setColor(alpha(ink, show * (float) Math.sin(Math.PI * beat)));
-                canvas.drawCircle(x1 + (x2 - x1) * beat, y1 + (y2 - y1) * beat, thin * 1.2f, fill);
             }
 
             // Where branches meet.
@@ -527,28 +527,71 @@ final class SkinView extends FrameLayout {
                 int tone = nodeDepth[i] % 2 == 1 ? second : accent;
                 float size = thin * (1.3f + 0.42f * nodeDepth[i]) * (1f + 0.5f * voiceAt(height(nodeY[i])));
                 float x = sx(nodeX[i], nodeY[i]), y = sy(nodeY[i]);
-                fill.setColor(alpha(tone, 0.20f));
-                canvas.drawCircle(x, y, size * 2.4f, fill);
-                fill.setColor(tone);
+                fill.setColor(alpha(tone, 0.14f));
+                canvas.drawCircle(x, y, size * 2.2f, fill);
+                fill.setColor(alpha(tone, 0.85f));
+                canvas.drawCircle(x, y, size * 0.85f, fill);
+            }
+
+            // The leaves: small and quiet until the voice or a firing reaches them.
+            for (int i = 0; i < tips; i++) {
+                if (docked && i % 2 == 1) continue;
+                float voice = voiceAt(height(tipY[i]));
+                int tone = i % 3 == 0 ? second : accent;
+                float size = thin * (docked ? 1.4f : 1.25f) * (1f + 0.9f * voice);
+                float x = sx(tipX[i], tipY[i]), y = sy(tipY[i]);
+                if (festive && i == top && !docked) {
+                    star(canvas, x, y - size * 2, thin * 7f);
+                    continue;
+                }
+                if (voice > 0.05f) {
+                    fill.setColor(alpha(tone, 0.28f * voice));
+                    canvas.drawCircle(x, y, size * 2.6f, fill);
+                }
+                fill.setColor(alpha(tone, 0.45f + 0.5f * voice));
                 canvas.drawCircle(x, y, size, fill);
             }
 
-            // The leaves: points of light that twinkle, and swell with the voice. At Christmas they are fairy lights.
-            for (int i = 0; i < tips; i++) {
-                if (docked && i % 2 == 1) continue;
-                float twinkle = (float) (0.6 + 0.4 * Math.sin(now / 640.0 + i * 1.7));
-                float voice = voiceAt(height(tipY[i]));
-                int tone = festive ? FESTIVE[i % 3] : i % 3 == 0 ? second : accent;
-                float size = thin * (docked ? 1.5f : 2.0f) * (1f + 0.8f * voice);
-                float x = sx(tipX[i], tipY[i]), y = sy(tipY[i]);
-                if (festive && i == top && !docked) {
-                    star(canvas, x, y - size * 2, size * 4.2f);
-                    continue;
+            // Synapses firing: each pulse picks a leaf and runs the whole way between it and the root with a
+            // fading tail, and the leaf flares as it arrives. A few at rest, many and fast while thinking, more
+            // with the voice. They run down from the leaves while listening and up from the root otherwise.
+            if (!docked && leafCount > 0) {
+                flow += dt * (0.34f + 1.05f * think + 0.55f * active * lv);
+                float firing = 4f + 13f * think + 7f * active * lv;
+                boolean inward = listen > 0.5f;
+                for (int k = 0; k < 24; k++) {
+                    float weight = Math.max(0, Math.min(1, firing - k));
+                    if (weight <= 0) break;
+                    float phase = flow * (0.80f + 0.045f * k) + k * 0.371f;
+                    int cycle = (int) phase;
+                    float p = phase - cycle;
+                    int leaf = leaves[((k * 7919 + cycle * 104729) & 0x7fffffff) % leafCount];
+                    int count = 0;
+                    float total = 0;
+                    for (int at = leaf; at >= 0 && count < chain.length; at = parent[at]) {
+                        chain[count++] = at;
+                        total += span[at];
+                    }
+                    float head = (inward ? 1f - p : p) * total, tail = total * 0.20f * (inward ? -1 : 1);
+                    int lit = festive ? FESTIVE[k % 3] : k % 4 == 0 ? second : accent;
+                    for (int j = 7; j >= 0; j--) {
+                        float along = head - tail * j / 8f;
+                        if (along < 0 || along > total) continue;
+                        place(count, along);
+                        float fade = (1f - j / 8f) * (1f - j / 8f);
+                        fill.setColor(alpha(j == 0 ? ink : lit, weight * fade));
+                        canvas.drawCircle(atX, atY, thin * (j == 0 ? 1.7f : 1.5f - 0.12f * j), fill);
+                    }
+                    // The leaf flares as the pulse reaches it, or as it leaves on the way in.
+                    float arrive = inward ? 1f - p / 0.18f : (p - 0.82f) / 0.18f;
+                    if (arrive > 0) {
+                        float lx = sx(toX[leaf], toY[leaf]), ly = sy(toY[leaf]);
+                        fill.setColor(alpha(lit, weight * arrive * 0.35f));
+                        canvas.drawCircle(lx, ly, thin * 6f, fill);
+                        fill.setColor(alpha(ink, weight * arrive));
+                        canvas.drawCircle(lx, ly, thin * 2.2f, fill);
+                    }
                 }
-                fill.setColor(alpha(tone, 0.16f + 0.14f * twinkle + 0.30f * voice));
-                canvas.drawCircle(x, y, size * 2.6f, fill);
-                fill.setColor(alpha(tone, 0.55f + 0.45f * Math.max(twinkle, voice)));
-                canvas.drawCircle(x, y, size, fill);
             }
 
             if (!docked) {
@@ -588,6 +631,22 @@ final class SkinView extends FrameLayout {
                     final String text = want;
                     caption.post(() -> caption.setText(text));      // never change a layout while drawing
                 }
+            }
+        }
+
+        /** Where a pulse is, a distance along the chain of branches from the root. The chain is held leaf first. */
+        private void place(int count, float along) {
+            float left = along;
+            for (int i = count - 1; i >= 0; i--) {
+                int at = chain[i];
+                if (left <= span[at] || i == 0) {
+                    float t = span[at] <= 0 ? 0 : Math.min(1, left / span[at]);
+                    float x = fromX[at] + (toX[at] - fromX[at]) * t, y = fromY[at] + (toY[at] - fromY[at]) * t;
+                    atX = sx(x, y);
+                    atY = sy(y);
+                    return;
+                }
+                left -= span[at];
             }
         }
 
