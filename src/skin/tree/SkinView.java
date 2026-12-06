@@ -2,6 +2,7 @@
 package skin.tree;
 
 import android.content.Context;
+import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
@@ -282,6 +283,8 @@ final class SkinView extends FrameLayout {
     /** The Christmas colours: a red, a green and a gold that sit well on both grounds. */
     private static final int[] FESTIVE = {0xFFE2574C, 0xFF4CAF7A, 0xFFE8B94A};
     private static final int GOLD = 0xFFE8B94A;
+    /** One colour for each strand of the tree, for those who would rather have every colour than the speaker's. */
+    private static final int[] SPECTRUM = {0xFFFF6B6B, 0xFFF4B740, 0xFF5FD38D, 0xFF3CC8D8, 0xFFA98BFF};
 
     private static int alpha(int color, float a) {
         return Color.argb(Math.round(255 * Math.max(0, Math.min(1, a))), Color.red(color), Color.green(color), Color.blue(color));
@@ -296,37 +299,48 @@ final class SkinView extends FrameLayout {
     }
 
     /**
-     * The tree: a trunk and branches of links and nodes, grown once from a fixed seed so it is the same tree every
-     * time. A strand of light hangs from every leaf and motes drift up around it. Synapses fire along its branches, a few at rest and a storm of them while the assistant thinks. Your
-     * voice lights it from the leaves down and the answer from the roots up. A bird can fly in and
-     * perch on the low branch for a speaker you choose. Nothing jumps: every value eases toward its target.
+     * The tree. Five strands of light twist together into a trunk; above it each strand becomes a bough that
+     * divides again and again into fine twigs, and below it each becomes a root. It is grown once from a fixed
+     * seed, so it is the same tree every time, and it is painted once and kept, so only what moves is drawn each
+     * frame: pulses that fire from a root tip, up a strand of the trunk and out to a single leaf, a few at rest and
+     * a storm of them while the assistant thinks. They run the other way while it listens. Either voice makes the
+     * whole tree glow. A bird can fly in and perch on the low branch for a speaker you choose.
      */
     private final class Tree extends View {
-        private static final int MAX = 160;
-        /** Lengths are in units of the tree's reach. The base of the trunk is the origin and up is negative. */
-        private static final float TRUNK = 0.44f, CROWN_FROM = -0.44f, NEAR = 0.187f, TALL = 1.40f;
-        private static final float PERCH_Y = -0.253f, PERCH_TO_X = 0.528f, PERCH_TO_Y = -0.330f, SEAT_X = 0.338f, SEAT_Y = -0.318f;
+        private static final int MAX = 560, STRANDS = 5, POINTS = 13, SEED = 282;
+        /** Lengths are in units of the tree's reach. The middle of the view is the origin and up is negative. */
+        private static final float BASE = 0.45f, TOP = -0.02f;
+        private static final float PERCH_X = 0.01f, PERCH_Y = 0.25f, PERCH_TO_X = 0.56f, PERCH_TO_Y = 0.17f, SEAT_X = 0.37f, SEAT_Y = 0.188f;
 
         private final Paint stroke = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint lift = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final RectF box = new RectF();
         private final Path shape = new Path();
-        private final float[] fromX = new float[MAX], fromY = new float[MAX], toX = new float[MAX], toY = new float[MAX];
-        private final int[] depth = new int[MAX], parent = new int[MAX], leaves = new int[MAX], chain = new int[8];
-        private final float[] span = new float[MAX];
-        private int leafCount;
-        /** How far the firing has run. It only ever moves forward, faster while thinking, so nothing skips. */
-        private float flow;
-        private float atX, atY;
-        private final float[] nodeX = new float[MAX], nodeY = new float[MAX], tipX = new float[MAX], tipY = new float[MAX];
-        private final int[] nodeDepth = new int[MAX], webFrom = new int[MAX * 2], webTo = new int[MAX * 2];
-        private int links, nodes, tips, webs, top;
-        private int seed = 20261129;
 
-        private float lv, listen, think, speak, landed, talk;
+        /** Every branch and root is a curve from one point to another through a third. */
+        private final float[] fromX = new float[MAX], fromY = new float[MAX], bendX = new float[MAX], bendY = new float[MAX];
+        private final float[] toX = new float[MAX], toY = new float[MAX], girth = new float[MAX], span = new float[MAX];
+        private final int[] depth = new int[MAX], strand = new int[MAX], parent = new int[MAX];
+        private final boolean[] below = new boolean[MAX];
+        private final int[] leaves = new int[MAX], rootTips = new int[MAX];
+        private final int[] leafFrom = new int[STRANDS + 1], rootFrom = new int[STRANDS + 1];
+        private final float[][] trunkX = new float[STRANDS][POINTS], trunkY = new float[STRANDS][POINTS];
+        private final float[] trunkSpan = new float[STRANDS];
+        private final int[] up = new int[8], down = new int[8], tones = new int[STRANDS];
+        private int parts, leafCount, rootCount, top;
+        private int seed = SEED;
+
+        /** The tree as painted, kept until its size or colours change. */
+        private Bitmap kept;
+        private Canvas keptCanvas;
+        private int keptFor;
+        private boolean direct;
+
+        private float lv, listen, think, speak, landed, talk, flow;
         /** The loudest recent level, so a quiet microphone or a quiet voice still lights the tree. */
         private float peak = 0.15f;
-        /** The level over the last second or so, newest first. The light in the branches is drawn from it. */
+        /** The level over the last second or so, newest first. */
         private final float[] heard = new float[72];
         private float sinceSample;
         private long last;
@@ -335,6 +349,7 @@ final class SkinView extends FrameLayout {
         private boolean broken;
         /** Where the tree stands this frame, and its scale. */
         private float ox, oy, r, thin;
+        private float atX, atY;
         private long now;
 
         Tree(Context context) {
@@ -343,35 +358,49 @@ final class SkinView extends FrameLayout {
             stroke.setStrokeCap(Paint.Cap.ROUND);
             stroke.setStrokeJoin(Paint.Join.ROUND);
             fill.setStyle(Paint.Style.FILL);
-            grow(0, 0, (float) (-Math.PI / 2), TRUNK, 5, -1);
-            // Roots: a few short links spreading under the trunk.
-            float[] roots = {20, 0.154f, 160, 0.154f, 50, 0.11f, 130, 0.11f};
-            for (int i = 0; i < roots.length && links < MAX; i += 2) {
-                double a = Math.toRadians(roots[i]);
-                link(0, 0, roots[i + 1] * (float) Math.cos(a), roots[i + 1] * 0.45f * (float) Math.sin(a), 6, -1);
-            }
-            // Fine links between neighbouring leaves, so the crown reads as a net.
-            for (int i = 0; i < tips; i++) {
-                if (tipY[i] > CROWN_FROM) continue;
-                int first = -1, next = -1;
-                float firstFar = Float.MAX_VALUE, nextFar = Float.MAX_VALUE;
-                for (int j = 0; j < tips; j++) {
-                    if (j == i || tipY[j] > CROWN_FROM) continue;
-                    float far = (float) Math.hypot(tipX[i] - tipX[j], tipY[i] - tipY[j]);
-                    if (far < firstFar) {
-                        next = first;
-                        nextFar = firstFar;
-                        first = j;
-                        firstFar = far;
-                    } else if (far < nextFar) {
-                        next = j;
-                        nextFar = far;
-                    }
+            // The trunk: five strands winding round one another, drawn together in the middle and flaring at each end.
+            for (int j = 0; j < STRANDS; j++) {
+                for (int i = 0; i < POINTS; i++) {
+                    float t = i / (float) (POINTS - 1);
+                    float wide = 0.016f + 0.060f * (float) Math.pow(Math.abs(2 * t - 1), 3);
+                    trunkX[j][i] = 0.030f * (float) Math.sin(2 * Math.PI * 0.9 * t + 0.6) + wide * (float) Math.sin(2 * Math.PI * 1.2 * t + j * 2 * Math.PI / STRANDS);
+                    trunkY[j][i] = BASE + (TOP - BASE) * t;
+                    if (i > 0) trunkSpan[j] += (float) Math.hypot(trunkX[j][i] - trunkX[j][i - 1], trunkY[j][i] - trunkY[j][i - 1]);
                 }
-                if (first >= 0 && firstFar < NEAR && webs < webFrom.length) { webFrom[webs] = i; webTo[webs++] = first; }
-                if (next >= 0 && nextFar < NEAR && webs < webFrom.length) { webFrom[webs] = i; webTo[webs++] = next; }
-                if (tipY[i] < tipY[top]) top = i;
             }
+            // Each strand carries on as a bough, fanned left to right in the order the strands leave the trunk.
+            int[] order = sorted(POINTS - 1);
+            int[] boughOf = new int[STRANDS], rootOf = new int[STRANDS];
+            for (int n = 0; n < STRANDS; n++) {
+                int j = order[n];
+                boughOf[j] = leafCount;
+                grow(trunkX[j][POINTS - 1], trunkY[j][POINTS - 1], (float) Math.toRadians(-90 + (-50 + 100f * n / (STRANDS - 1))), 0.25f, 0.026f, 5, j, -1, false);
+                leafFrom[j] = boughOf[j];
+                leafFrom[j] |= (leafCount - boughOf[j]) << 16;      // where this strand's leaves start, and how many
+            }
+            // And as a root, spread wide.
+            order = sorted(0);
+            for (int n = 0; n < STRANDS; n++) {
+                int j = order[n];
+                rootOf[j] = rootCount;
+                grow(trunkX[j][0], trunkY[j][0], (float) Math.toRadians(90 - (-66 + 132f * n / (STRANDS - 1))), 0.20f, 0.022f, 3, j, -1, true);
+                rootFrom[j] = rootOf[j] | (rootCount - rootOf[j]) << 16;
+            }
+            for (int i = 0; i < leafCount; i++) if (toY[leaves[i]] < toY[leaves[top]]) top = i;
+        }
+
+        /** The strands in order of where they stand, left to right, at one point of the trunk. */
+        private int[] sorted(int point) {
+            int[] order = new int[STRANDS];
+            for (int i = 0; i < STRANDS; i++) order[i] = i;
+            for (int i = 1; i < STRANDS; i++) {
+                for (int k = i; k > 0 && trunkX[order[k]][point] < trunkX[order[k - 1]][point]; k--) {
+                    int swap = order[k];
+                    order[k] = order[k - 1];
+                    order[k - 1] = swap;
+                }
+            }
+            return order;
         }
 
         private float chance() {
@@ -383,36 +412,40 @@ final class SkinView extends FrameLayout {
             return low + (high - low) * chance();
         }
 
-        private void link(float x, float y, float x2, float y2, int d, int from) {
-            parent[links] = from;
-            span[links] = (float) Math.hypot(x2 - x, y2 - y);
-            if (d == 0) leaves[leafCount++] = links;
-            fromX[links] = x;
-            fromY[links] = y;
-            toX[links] = x2;
-            toY[links] = y2;
-            depth[links++] = d;
-            if (d == 0 || d == 6) {
-                tipX[tips] = x2;
-                tipY[tips++] = y2;
-            } else {
-                nodeX[nodes] = x2;
-                nodeY[nodes] = y2;
-                nodeDepth[nodes++] = d;
-            }
-        }
-
-        /** One branch, then two more from its end, and sometimes a short third. */
-        private void grow(float x, float y, float angle, float length, int d, int from) {
-            if (links >= MAX - 8) return;
+        /** One curved branch, then two more from its end, and sometimes a short third. Roots grow the same way, down. */
+        private void grow(float x, float y, float angle, float length, float wide, int d, int of, int from, boolean root) {
+            if (parts >= MAX) return;
             float x2 = x + length * (float) Math.cos(angle), y2 = y + length * (float) Math.sin(angle);
-            int self = links;
-            link(x, y, x2, y2, d, from);
-            if (d == 0) return;
-            float spread = (float) Math.toRadians(between(20, 32));
-            grow(x2, y2, angle - spread + (float) Math.toRadians(between(-6, 6)), length * between(0.70f, 0.80f), d - 1, self);
-            grow(x2, y2, angle + spread + (float) Math.toRadians(between(-6, 6)), length * between(0.70f, 0.80f), d - 1, self);
-            if (d >= 3 && chance() < 0.5f) grow(x2, y2, angle + (float) Math.toRadians(between(-8, 8)), length * 0.62f, d - 2, self);
+            float bow = length * between(-0.22f, 0.22f);
+            int me = parts++;
+            fromX[me] = x;
+            fromY[me] = y;
+            bendX[me] = (x + x2) / 2 - (float) Math.sin(angle) * bow;
+            bendY[me] = (y + y2) / 2 + (float) Math.cos(angle) * bow;
+            toX[me] = x2;
+            toY[me] = y2;
+            girth[me] = wide;
+            span[me] = length;
+            depth[me] = d;
+            strand[me] = of;
+            parent[me] = from;
+            below[me] = root;
+            if (d == 0) {
+                if (root) rootTips[rootCount++] = me;
+                else leaves[leafCount++] = me;
+                return;
+            }
+            float onward = (float) Math.atan2(y2 - bendY[me], x2 - bendX[me]);      // carry on the way the curve was heading
+            float home = (float) (root ? Math.PI / 2 : -Math.PI / 2);
+            float spread = (float) Math.toRadians(between(16, 34));
+            for (int sign = -1; sign <= 1; sign += 2) {
+                float a = onward + sign * spread + (float) Math.toRadians(between(-7, 7));
+                a += (home - a) * (root ? -0.10f : 0.15f);      // boughs reach up, roots spread out
+                grow(x2, y2, a, length * between(0.70f, 0.82f), wide * 0.64f, d - 1, of, me, root);
+            }
+            if (d >= 3 && chance() < 0.35f) {
+                grow(x2, y2, onward + (float) Math.toRadians(between(-10, 10)), length * 0.6f, wide * 0.5f, d - 2, of, me, root);
+            }
         }
 
         /** Which bird should be on the branch. Called on the main thread. */
@@ -440,25 +473,107 @@ final class SkinView extends FrameLayout {
             return heard[low] + (heard[high] - heard[low]) * (at - low);
         }
 
-        /** How far up the tree a point is: 0 at the roots, 1 at the top of the crown. */
-        private float height(float y) {
-            return Math.max(0, Math.min(1, -y / TALL));
-        }
-
-        /** Screen position of a point on the tree. The crown sways a little, the trunk hardly at all. */
-        private float sx(float x, float y) {
-            float h = height(y);
-            return ox + (x + (float) Math.sin(now / 2600.0 + y * 2.0) * 0.022f * h * h) * r;
+        private float sx(float x) {
+            return ox + x * r;
         }
 
         private float sy(float y) {
             return oy + y * r;
         }
 
-        /** The voice in the tree at a height. Your voice comes in at the leaves, the answer rises from the roots. */
-        private float voiceAt(float h) {
-            float in = listen * heardAt((1f - h) * 0.55f), out = speak * heardAt(h * 0.55f);
-            return Math.max(in, out);
+        /** A point on a branch: 0 where it leaves its parent, 1 at its end. */
+        private void on(int part, float t) {
+            float k = Math.max(0, Math.min(1, t)), u = 1 - k;
+            atX = sx(u * u * fromX[part] + 2 * u * k * bendX[part] + k * k * toX[part]);
+            atY = sy(u * u * fromY[part] + 2 * u * k * bendY[part] + k * k * toY[part]);
+        }
+
+        private void curve(Canvas canvas, int part) {
+            shape.rewind();
+            shape.moveTo(sx(fromX[part]), sy(fromY[part]));
+            shape.quadTo(sx(bendX[part]), sy(bendY[part]), sx(toX[part]), sy(toY[part]));
+            canvas.drawPath(shape, stroke);
+        }
+
+        private void trunk(Canvas canvas, int j) {
+            shape.rewind();
+            shape.moveTo(sx(trunkX[j][0]), sy(trunkY[j][0]));
+            for (int i = 1; i < POINTS; i++) shape.lineTo(sx(trunkX[j][i]), sy(trunkY[j][i]));
+            canvas.drawPath(shape, stroke);
+        }
+
+        /** The whole tree, still. Painted once into the kept picture: soft halos first, then the bright lines. */
+        private void still(Canvas canvas) {
+            int hot = darkNow ? 0xFFFFFFFF : ink;
+            int least = docked ? 1 : 0;      // the finest twigs are too fine to read on a small card
+            for (int i = 0; i < parts; i++) {
+                if (depth[i] < 2) continue;
+                stroke.setStrokeWidth(girth[i] * r * 3.2f + thin * 1.3f);
+                stroke.setColor(alpha(tones[strand[i]], darkNow ? 0.13f : 0.10f));
+                curve(canvas, i);
+            }
+            for (int j = 0; j < STRANDS; j++) {
+                stroke.setStrokeWidth(0.070f * r);
+                stroke.setColor(alpha(tones[j], darkNow ? 0.16f : 0.12f));
+                trunk(canvas, j);
+            }
+            for (int d = 5; d >= least; d--) {
+                for (int i = 0; i < parts; i++) {
+                    if (depth[i] != d) continue;
+                    float fade = below[i] ? (3 - d) / 3f : (5 - d) / 5f;
+                    stroke.setStrokeWidth(Math.max(thin * 0.65f, girth[i] * r));
+                    stroke.setColor(alpha(mix(tones[strand[i]], hot, darkNow ? 0.20f + 0.25f * (1 - fade) : 0.10f), 1f - 0.50f * fade));
+                    curve(canvas, i);
+                }
+            }
+            for (int j = 0; j < STRANDS; j++) {
+                stroke.setStrokeWidth(0.026f * r);
+                stroke.setColor(tones[j]);
+                trunk(canvas, j);
+            }
+            for (int j = 0; j < STRANDS && darkNow; j++) {
+                stroke.setStrokeWidth(0.009f * r);
+                stroke.setColor(alpha(hot, 0.80f));
+                trunk(canvas, j);
+            }
+            if (docked) return;
+            for (int i = 0; i < parts; i++) {
+                if (depth[i] != 0) continue;
+                fill.setColor(alpha(mix(tones[strand[i]], hot, 0.5f), 0.6f));
+                canvas.drawCircle(sx(toX[i]), sy(toY[i]), thin * 0.8f, fill);
+            }
+        }
+
+        /** Where a pulse is, a distance along its way from a root tip, up the trunk and out to a leaf. */
+        private void place(float along, int roots, float rootSpan, int j, int boughs) {
+            float left = along;
+            if (left < rootSpan) {
+                for (int i = 0; i < roots; i++) {            // held tip first
+                    int at = down[i];
+                    if (left <= span[at] || i == roots - 1) {
+                        on(at, 1f - left / span[at]);
+                        return;
+                    }
+                    left -= span[at];
+                }
+            }
+            left -= rootSpan;
+            if (left < trunkSpan[j]) {
+                float at = left / trunkSpan[j] * (POINTS - 1);
+                int low = Math.max(0, Math.min(POINTS - 2, (int) at));
+                atX = sx(trunkX[j][low] + (trunkX[j][low + 1] - trunkX[j][low]) * (at - low));
+                atY = sy(trunkY[j][low] + (trunkY[j][low + 1] - trunkY[j][low]) * (at - low));
+                return;
+            }
+            left -= trunkSpan[j];
+            for (int i = boughs - 1; i >= 0; i--) {          // held leaf first
+                int at = up[i];
+                if (left <= span[at] || i == 0) {
+                    on(at, left / span[at]);
+                    return;
+                }
+                left -= span[at];
+            }
         }
 
         private void paint(Canvas canvas) {
@@ -473,7 +588,6 @@ final class SkinView extends FrameLayout {
             peak = Math.max(0.06f, Math.max(raw, peak - dt * 0.10f * peak));
             float loud = raw < 0.015f ? 0 : (float) Math.pow(Math.min(1, raw / peak), 0.8);
             lv += (loud - lv) * Math.min(1, dt * (loud > lv ? 40 : 18));
-            // Sixty samples a second, whatever the screen's frame rate, so the light always travels at one speed.
             sinceSample += dt;
             while (sinceSample >= 1f / 60f) {
                 sinceSample -= 1f / 60f;
@@ -487,171 +601,128 @@ final class SkinView extends FrameLayout {
             float breath = (float) (0.5 - 0.5 * Math.cos((now % 4200) / 4200.0 * Math.PI * 2));
             float active = Math.max(listen, speak);
 
-            float cx = getWidth() / 2f, mid = getHeight() / 2f;
+            int w = getWidth(), h = getHeight();
+            if (w == 0 || h == 0) return;
+            float cx = w / 2f, mid = h / 2f;
             r = Math.min(cx, mid) * 0.94f;
             thin = docked ? Math.max(1.5f, ksTheme.px(1.7f)) : ksTheme.px(1.5f);
-            ox = docked ? cx : cx - r * 0.12f;
-            oy = mid + r * (docked ? 0.80f : 0.84f);
+            ox = docked ? cx : cx - r * 0.10f;
+            oy = mid;
+
+            // The tree is painted again only when its size or its colours change.
+            boolean spectrum = c.spectrum;
+            int key = ((((w * 31 + h) * 31 + accent) * 31 + second) * 31 + ink) * 31 + (spectrum ? 1 : 0) + (darkNow ? 2 : 0);
+            if (key != keptFor || (kept == null && !direct)) {
+                keptFor = key;
+                for (int j = 0; j < STRANDS; j++) tones[j] = spectrum ? SPECTRUM[j] : j == 0 ? accent : j == 1 ? mix(accent, second, 0.40f)
+                        : j == 2 ? mix(accent, darkNow ? 0xFFFFFFFF : 0xFF000000, darkNow ? 0.40f : 0.25f) : j == 3 ? mix(accent, second, 0.75f) : mix(accent, 0xFF3B82F6, 0.55f);
+                try {
+                    if (kept == null || kept.getWidth() != w || kept.getHeight() != h) {
+                        kept = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+                        keptCanvas = new Canvas(kept);
+                    }
+                    kept.eraseColor(0);
+                    still(keptCanvas);
+                    direct = false;
+                } catch (OutOfMemoryError tooBig) {
+                    kept = null;        // no room to keep it, so paint it every frame instead
+                    direct = true;
+                }
+            }
 
             // A soft light in the crown, brighter with either voice.
             for (int i = 5; i >= 1; i--) {
-                fill.setColor(alpha(accent, 0.016f + 0.026f * active * lv + 0.008f * breath + 0.012f * think));
-                canvas.drawCircle(ox, oy - r * 0.92f, r * 0.80f * i / 5f, fill);
+                fill.setColor(alpha(accent, 0.018f + 0.030f * active * lv + 0.008f * breath + 0.014f * think));
+                canvas.drawCircle(ox, oy - r * 0.42f, r * 0.72f * i / 5f, fill);
+            }
+            if (kept != null) {
+                canvas.drawBitmap(kept, 0, 0, null);
+                // Painted over itself, its halos deepen: the whole tree glows with the voice and while thinking.
+                float glow = Math.max(active * lv * 0.85f, think * (0.30f + 0.20f * breath));
+                if (glow > 0.02f) {
+                    lift.setAlpha(Math.round(255 * Math.min(1, glow)));
+                    canvas.drawBitmap(kept, 0, 0, lift);
+                }
+            } else {
+                still(canvas);
             }
 
-            if (!docked) {
-                // A pool of light at the roots, and motes drifting slowly up through the air around the tree.
-                for (int i = 3; i >= 1; i--) {
-                    fill.setColor(alpha(accent, 0.035f + 0.02f * breath));
-                    box.set(ox - r * 0.22f * i, oy - r * 0.035f * i, ox + r * 0.22f * i, oy + r * 0.05f * i);
-                    canvas.drawOval(box, fill);
-                }
-                for (int i = 0; i < 22; i++) {
-                    float rise = (float) ((now / (11000.0 + i * 830.0) + i * 0.618) % 1.0);
-                    float mx = ox + r * (((i * 53) % 37) / 18f - 1f) * 0.92f + (float) Math.sin(now / 2100.0 + i * 1.9) * r * 0.035f;
-                    float my = oy + r * 0.05f - rise * r * 1.75f;
-                    float glim = (float) (0.5 + 0.5 * Math.sin(now / 700.0 + i * 2.7));
-                    float seen = (float) Math.sin(Math.PI * rise) * (0.25f + 0.45f * glim + 0.3f * active * lv);
-                    fill.setColor(alpha(i % 3 == 0 ? second : accent, seen * 0.35f));
-                    canvas.drawCircle(mx, my, thin * 2.4f, fill);
-                    fill.setColor(alpha(ink, seen));
-                    canvas.drawCircle(mx, my, thin * 0.8f, fill);
+            if (!docked && leafCount > 0 && rootCount > 0) {
+                // Motes drifting slowly up through the air around the tree.
+                for (int i = 0; i < 14; i++) {
+                    float rise = (float) ((now / (12000.0 + i * 830.0) + i * 0.618) % 1.0);
+                    float mx = ox + r * (((i * 53) % 37) / 18f - 1f) * 0.90f + (float) Math.sin(now / 2100.0 + i * 1.9) * r * 0.03f;
+                    float seen = (float) Math.sin(Math.PI * rise) * (0.20f + 0.35f * (float) (0.5 + 0.5 * Math.sin(now / 700.0 + i * 2.7)) + 0.3f * active * lv);
+                    fill.setColor(alpha(ink, seen * 0.8f));
+                    canvas.drawCircle(mx, oy + r * 0.9f - rise * r * 1.8f, thin * 0.75f, fill);
                 }
 
-                // The net between the leaves. It pulses while thinking.
-                stroke.setStrokeWidth(thin * 0.8f);
-                for (int i = 0; i < webs; i++) {
-                    int a = webFrom[i], b = webTo[i];
-                    float pulse = (float) (0.5 + 0.5 * Math.sin(now / 240.0 + i * 1.3));
-                    stroke.setColor(alpha(second, 0.18f + 0.40f * think * pulse + 0.22f * voiceAt(1f)));
-                    canvas.drawLine(sx(tipX[a], tipY[a]), sy(tipY[a]), sx(tipX[b], tipY[b]), sy(tipY[b]), stroke);
-                }
-            }
-
-            // Trunk and branches, thick at the root and fine at the leaves, each lit by the voice passing through it.
-            for (int i = 0; i < links; i++) {
-                int d = Math.min(depth[i], 5);
-                if (docked && d < 2) continue;      // too fine to read on a small card
-                float h = height((fromY[i] + toY[i]) / 2);
-                float voice = voiceAt(h);
-                float x1 = sx(fromX[i], fromY[i]), y1 = sy(fromY[i]), x2 = sx(toX[i], toY[i]), y2 = sy(toY[i]);
-                stroke.setStrokeWidth(thin * (0.55f + 0.52f * d) * (docked ? 0.8f : 1f) * (1f + 0.35f * voice));
-                stroke.setColor(alpha(mix(steel, accent, 0.25f + 0.12f * (5 - d) + 0.45f * voice), 0.55f + 0.07f * d + 0.3f * voice));
-                canvas.drawLine(x1, y1, x2, y2, stroke);
-            }
-
-            // From every leaf hangs a fine strand of light, swaying, brightest at the leaf and fading as it falls.
-            if (!docked) {
-                for (int i = 0; i < leafCount; i++) {
-                    int at = leaves[i];
-                    float voice = voiceAt(height(toY[at]));
-                    int tone = i % 3 == 0 ? second : accent;
-                    float px = 0, py = 0;
-                    for (int step = 0; step <= 5; step++) {
-                        hang(at, step / 5f);
-                        if (step > 0) {
-                            float fade = 1f - (step - 0.5f) / 5f;
-                            stroke.setStrokeWidth(thin * (0.55f + 0.5f * voice));
-                            stroke.setColor(alpha(tone, (0.10f + 0.42f * fade) * (0.75f + 0.6f * voice)));
-                            canvas.drawLine(px, py, atX, atY, stroke);
-                        }
-                        px = atX;
-                        py = atY;
-                    }
-                    // A bead of light at the end of the strand, glimmering on its own beat.
-                    float glim = (float) (0.5 + 0.5 * Math.sin(now / 900.0 + i * 2.1));
-                    fill.setColor(alpha(tone, 0.10f + 0.16f * glim + 0.25f * voice));
-                    canvas.drawCircle(px, py, thin * 2.6f, fill);
-                    fill.setColor(alpha(ink, 0.30f + 0.45f * glim + 0.25f * voice));
-                    canvas.drawCircle(px, py, thin * 0.9f, fill);
-                }
-            }
-
-            // Where branches meet.
-            for (int i = 0; i < nodes && !docked; i++) {
-                int tone = nodeDepth[i] % 2 == 1 ? second : accent;
-                float size = thin * (1.3f + 0.42f * nodeDepth[i]) * (1f + 0.5f * voiceAt(height(nodeY[i])));
-                float x = sx(nodeX[i], nodeY[i]), y = sy(nodeY[i]);
-                fill.setColor(alpha(tone, 0.14f));
-                canvas.drawCircle(x, y, size * 2.2f, fill);
-                fill.setColor(alpha(tone, 0.85f));
-                canvas.drawCircle(x, y, size * 0.85f, fill);
-            }
-
-            // The leaves: small and quiet until the voice or a firing reaches them.
-            for (int i = 0; i < tips; i++) {
-                if (docked && i % 2 == 1) continue;
-                float voice = voiceAt(height(tipY[i]));
-                int tone = i % 3 == 0 ? second : accent;
-                float size = thin * (docked ? 1.4f : 1.25f) * (1f + 0.9f * voice);
-                float x = sx(tipX[i], tipY[i]), y = sy(tipY[i]);
-                if (festive && i == top && !docked) {
-                    star(canvas, x, y - size * 2, thin * 7f);
-                    continue;
-                }
-                if (voice > 0.05f) {
-                    fill.setColor(alpha(tone, 0.28f * voice));
-                    canvas.drawCircle(x, y, size * 2.6f, fill);
-                }
-                fill.setColor(alpha(tone, 0.45f + 0.5f * voice));
-                canvas.drawCircle(x, y, size, fill);
-            }
-
-            // Synapses firing: each pulse picks a leaf and runs the whole way between it and the root with a
-            // fading tail, and the leaf flares as it arrives. A few at rest, many and fast while thinking, more
-            // with the voice. They run down from the leaves while listening and up from the root otherwise.
-            if (!docked && leafCount > 0) {
-                flow += dt * (0.34f + 1.05f * think + 0.55f * active * lv);
-                float firing = 4f + 13f * think + 7f * active * lv;
+                // Synapses firing. Each pulse takes one strand: from a root tip, up the trunk and out to a leaf,
+                // with a fading tail, and the far end flares as it arrives. While listening they run the other way.
+                flow += dt * (0.26f + 0.80f * think + 0.45f * active * lv);
+                float firing = 5f + 15f * think + 8f * active * lv;
                 boolean inward = listen > 0.5f;
-                for (int k = 0; k < 24; k++) {
+                for (int k = 0; k < 28; k++) {
                     float weight = Math.max(0, Math.min(1, firing - k));
                     if (weight <= 0) break;
-                    float phase = flow * (0.80f + 0.045f * k) + k * 0.371f;
+                    float phase = flow * (0.80f + 0.04f * k) + k * 0.371f;
                     int cycle = (int) phase;
                     float p = phase - cycle;
-                    int leaf = leaves[((k * 7919 + cycle * 104729) & 0x7fffffff) % leafCount];
-                    int count = 0;
-                    float total = 0;
-                    for (int at = leaf; at >= 0 && count < chain.length; at = parent[at]) {
-                        chain[count++] = at;
-                        total += span[at];
+                    int pick = (k * 7919 + cycle * 104729) & 0x7fffffff;
+                    int j = pick % STRANDS;
+                    int leafHas = leafFrom[j] >> 16, rootHas = rootFrom[j] >> 16;
+                    if (leafHas == 0 || rootHas == 0) continue;
+                    int leaf = leaves[(leafFrom[j] & 0xffff) + (pick / 7) % leafHas];
+                    int tip = rootTips[(rootFrom[j] & 0xffff) + (pick / 131) % rootHas];
+                    int boughs = 0, roots = 0;
+                    float boughSpan = 0, rootSpan = 0;
+                    for (int at = leaf; at >= 0 && boughs < up.length; at = parent[at]) {
+                        up[boughs++] = at;
+                        boughSpan += span[at];
                     }
-                    float head = (inward ? 1f - p : p) * total, tail = total * 0.20f * (inward ? -1 : 1);
-                    int lit = festive ? FESTIVE[k % 3] : k % 4 == 0 ? second : accent;
-                    for (int j = 7; j >= 0; j--) {
-                        float along = head - tail * j / 8f;
+                    for (int at = tip; at >= 0 && roots < down.length; at = parent[at]) {
+                        down[roots++] = at;
+                        rootSpan += span[at];
+                    }
+                    float total = rootSpan + trunkSpan[j] + boughSpan;
+                    float head = (inward ? 1f - p : p) * total, tail = total * 0.11f * (inward ? -1 : 1);
+                    int lit = festive ? FESTIVE[k % 3] : tones[j];
+                    for (int n = 7; n >= 0; n--) {
+                        float along = head - tail * n / 8f;
                         if (along < 0 || along > total) continue;
-                        place(count, along);
-                        float fade = (1f - j / 8f) * (1f - j / 8f);
-                        fill.setColor(alpha(j == 0 ? ink : lit, weight * fade));
-                        canvas.drawCircle(atX, atY, thin * (j == 0 ? 1.7f : 1.5f - 0.12f * j), fill);
+                        place(along, roots, rootSpan, j, boughs);
+                        float fade = (1f - n / 8f) * (1f - n / 8f);
+                        if (n == 0) {
+                            fill.setColor(alpha(lit, weight * 0.35f));
+                            canvas.drawCircle(atX, atY, thin * 4.2f, fill);
+                        }
+                        fill.setColor(alpha(n < 2 ? ink : lit, weight * fade));
+                        canvas.drawCircle(atX, atY, thin * (n == 0 ? 1.8f : 1.6f - 0.13f * n), fill);
                     }
-                    // The leaf flares as the pulse reaches it, or as it leaves on the way in.
-                    float arrive = inward ? 1f - p / 0.18f : (p - 0.82f) / 0.18f;
+                    // The far end flares as the pulse arrives: a leaf on the way out, a root tip on the way in.
+                    float arrive = (p - 0.90f) / 0.10f;
                     if (arrive > 0) {
-                        float lx = sx(toX[leaf], toY[leaf]), ly = sy(toY[leaf]);
+                        on(inward ? tip : leaf, 1f);
                         float bright = (float) Math.sin(Math.PI * Math.min(1, arrive));
-                        fill.setColor(alpha(lit, weight * bright * 0.30f));
-                        canvas.drawCircle(lx, ly, thin * 5f, fill);
-                        // Then it runs on down the strand as a falling drop, or up it on the way in.
-                        hang(leaf, Math.min(1, arrive));
                         fill.setColor(alpha(lit, weight * bright * 0.40f));
-                        canvas.drawCircle(atX, atY, thin * 3.6f, fill);
+                        canvas.drawCircle(atX, atY, thin * 5.5f, fill);
                         fill.setColor(alpha(ink, weight * bright));
-                        canvas.drawCircle(atX, atY, thin * 1.6f, fill);
+                        canvas.drawCircle(atX, atY, thin * 1.9f, fill);
                     }
                 }
-            }
 
-            if (!docked) {
+                if (festive) {
+                    on(leaves[top], 1f);
+                    star(canvas, atX, atY - thin * 4, thin * 7f);
+                }
+
                 // The low branch, and whoever has come to sit on it.
-                float px = sx(0, PERCH_Y), py = sy(PERCH_Y), qx = sx(PERCH_TO_X, PERCH_TO_Y), qy = sy(PERCH_TO_Y);
+                float px = sx(PERCH_X), py = sy(PERCH_Y), qx = sx(PERCH_TO_X), qy = sy(PERCH_TO_Y);
                 shape.rewind();
                 shape.moveTo(px, py);
                 shape.quadTo((px + qx) / 2, py - r * 0.026f, qx, qy);
-                stroke.setStrokeWidth(thin * 2.6f);
-                stroke.setColor(alpha(mix(steel, accent, 0.4f), 0.9f));
+                stroke.setStrokeWidth(thin * 2.4f);
+                stroke.setColor(alpha(mix(steel, accent, 0.5f), 0.95f));
                 canvas.drawPath(shape, stroke);
                 fill.setColor(alpha(accent, 0.22f));
                 canvas.drawCircle(qx, qy, thin * 5.5f, fill);
@@ -664,10 +735,10 @@ final class SkinView extends FrameLayout {
                 landed = Math.max(0, Math.min(1, landed + (stay ? dt / 1.5f : -dt / 1.1f)));
                 if (bird != NOBODY && landed > 0.01f) {
                     float glide = 1f - (1f - landed) * (1f - landed) * (1f - landed);
-                    float seatX = sx(SEAT_X, SEAT_Y), seatY = sy(SEAT_Y);
-                    float fromX0 = cx + r * 1.02f, fromY0 = mid - r * 1.02f;
-                    float bx = fromX0 + (seatX - fromX0) * glide;
-                    float by = fromY0 + (seatY - fromY0) * glide - (float) Math.sin(Math.PI * glide) * r * 0.10f;
+                    float seatX = sx(SEAT_X), seatY = sy(SEAT_Y);
+                    float startX = cx + r * 1.02f, startY = mid - r * 1.02f;
+                    float bx = startX + (seatX - startX) * glide;
+                    float by = startY + (seatY - startY) * glide - (float) Math.sin(Math.PI * glide) * r * 0.10f;
                     float open = landed >= 1f ? 0 : Math.min(1, (1f - landed) * 6f);
                     float flap = (float) Math.sin(now / 75.0);
                     float bob = talk * 0.05f;
@@ -682,35 +753,6 @@ final class SkinView extends FrameLayout {
                     caption.post(() -> caption.setText(text));      // never change a layout while drawing
                 }
             }
-        }
-
-        /** Where a pulse is, a distance along the chain of branches from the root. The chain is held leaf first. */
-        private void place(int count, float along) {
-            float left = along;
-            for (int i = count - 1; i >= 0; i--) {
-                int at = chain[i];
-                if (left <= span[at] || i == 0) {
-                    float t = span[at] <= 0 ? 0 : Math.min(1, left / span[at]);
-                    float x = fromX[at] + (toX[at] - fromX[at]) * t, y = fromY[at] + (toY[at] - fromY[at]) * t;
-                    atX = sx(x, y);
-                    atY = sy(y);
-                    return;
-                }
-                left -= span[at];
-            }
-        }
-
-        /**
-         * A point on the strand hanging from a leaf: 0 is the leaf and 1 its end. Each strand has its own length,
-         * none reaches the ground, and the lower part swings further than the top.
-         */
-        private void hang(int leaf, float t) {
-            float own = ((leaf * 0x9E3779B1) >>> 24) / 255f;
-            float room = Math.max(0.08f, -0.14f - toY[leaf]);
-            float length = Math.min(room, 0.20f + 0.34f * own) * r;
-            float swing = ((float) Math.sin(now / 1900.0 + leaf * 1.3) * 0.030f + (float) Math.sin(now / 5300.0 + leaf * 0.4) * 0.022f) * r;
-            atX = sx(toX[leaf], toY[leaf]) + swing * t * t;
-            atY = sy(toY[leaf]) + length * t;
         }
 
         private void star(Canvas canvas, float x, float y, float big) {

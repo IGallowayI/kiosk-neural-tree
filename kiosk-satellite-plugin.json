@@ -3,11 +3,11 @@
   "apiVersion": 1,
   "id": "neural-tree-voice-skin",
   "name": "Neural Tree",
-  "version": "0.1.2",
+  "version": "0.2.0",
   "minAndroidSdk": 24,
   "minAppVersion": "2026.10.30",
   "entryClass": "skin.tree.TreePlugin",
-  "description": "A voice skin with a tree of light. Its trunk and branches are links and nodes, a fine strand of light hangs from every leaf and motes drift up around it: your voice comes in at the leaves and runs down to the roots, synapses fire along its branches, a few at rest and a storm of them while the assistant thinks, and the answer rises from the roots and out through the crown. Beside it is the conversation: what was said, the answer as it arrives and what was done. For two speakers you choose, an owl or a raven flies in and perches on the low branch, from a Home Assistant sensor that names who is speaking.",
+  "description": "A voice skin with a tree of light. Five glowing strands twist together into a trunk, divide above it into boughs and fine twigs and spread below it into roots. Pulses fire from a root tip, up the trunk and out to a single leaf: a few at rest, a storm of them while the assistant thinks, and back down from the leaves while it listens. Beside it is the conversation: what was said, the answer as it arrives and what was done. For two speakers you choose, an owl or a raven flies in and perches on the low branch, from a Home Assistant sensor that names who is speaking.",
   "author": "IGallowayI",
   "license": "Apache-2.0",
   "capabilities": [
@@ -49,7 +49,7 @@
       "title": "An owl for",
       "default": "",
       "group": "Who is speaking",
-      "description": "A speaker's name. When this person is recognised an owl flies in and perches on the tree, and the tree turns a warm colour. Leave empty for no owl."
+      "description": "A speaker's name. When this person is recognised an owl flies in and perches on the tree, and the tree glows a warm colour. Leave empty for no owl."
     },
     {
       "key": "ravenFor",
@@ -76,6 +76,18 @@
       "description": "Keeps the full screen backdrop nearly opaque so the screensaver or dashboard does not show through. Turn off to follow Voice Satellite's Background setting exactly."
     },
     {
+      "key": "colours",
+      "type": "select",
+      "title": "Tree colours",
+      "options": [
+        "Speaker",
+        "Spectrum"
+      ],
+      "default": "Speaker",
+      "group": "Appearance",
+      "description": "Speaker lights the tree in shades of the speaker's colour. Spectrum gives each of its five strands a colour of its own."
+    },
+    {
       "key": "season",
       "type": "select",
       "title": "Seasonal touches",
@@ -86,7 +98,7 @@
       ],
       "default": "Auto",
       "group": "Appearance",
-      "description": "Auto adds a Christmas look from 25 November to 1 January: gentle snowfall, the firing turns red, green and gold and a star tops the tree. Christmas shows it all year. Off never does."
+      "description": "Auto adds a Christmas look from 25 November to 1 January: gentle snowfall, the pulses turn red, green and gold and a star tops the tree. Christmas shows it all year. Off never does."
     }
   ],
   "commands": []

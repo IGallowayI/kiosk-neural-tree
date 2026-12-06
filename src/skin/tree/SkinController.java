@@ -56,6 +56,8 @@ final class SkinController {
     volatile boolean showSpeaker = true;
     volatile boolean showTools = true;
     volatile boolean solidBackdrop = true;
+    /** Every strand of the tree its own colour, rather than shades of the speaker's. */
+    volatile boolean spectrum;
     /** Seasonal touches are showing: snowfall, coloured lights and a star. */
     volatile boolean festive;
     private String season = "Auto";
@@ -97,6 +99,7 @@ final class SkinController {
         showSpeaker = !Boolean.FALSE.equals(settings.get("showSpeaker"));
         showTools = !Boolean.FALSE.equals(settings.get("showTools"));
         solidBackdrop = !Boolean.FALSE.equals(settings.get("solidBackdrop"));
+        spectrum = "Spectrum".equals(text(settings.get("colours"), "Speaker"));
         season = text(settings.get("season"), "Auto");
         festive = inSeason();
         followSpeaker();
