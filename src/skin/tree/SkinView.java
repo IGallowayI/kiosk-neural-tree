@@ -7,7 +7,9 @@ import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.Path;
+import android.graphics.RadialGradient;
 import android.graphics.RectF;
+import android.graphics.Shader;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.os.SystemClock;
@@ -315,6 +317,7 @@ final class SkinView extends FrameLayout {
         private final Paint stroke = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint lift = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint aura = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final RectF box = new RectF();
         private final Path shape = new Path();
 
@@ -508,8 +511,11 @@ final class SkinView extends FrameLayout {
             int least = docked ? 1 : 0;      // the finest twigs are too fine to read on a small card
             for (int i = 0; i < parts; i++) {
                 if (depth[i] < 2) continue;
-                stroke.setStrokeWidth(girth[i] * r * 3.2f + thin * 1.3f);
-                stroke.setColor(alpha(tones[strand[i]], darkNow ? 0.13f : 0.10f));
+                stroke.setStrokeWidth(girth[i] * r * 4.4f + thin * 1.6f);
+                stroke.setColor(alpha(tones[strand[i]], 0.05f));
+                curve(canvas, i);
+                stroke.setStrokeWidth(girth[i] * r * 2.2f + thin * 0.8f);
+                stroke.setColor(alpha(tones[strand[i]], darkNow ? 0.10f : 0.08f));
                 curve(canvas, i);
             }
             for (int j = 0; j < STRANDS; j++) {
@@ -522,7 +528,7 @@ final class SkinView extends FrameLayout {
                     if (depth[i] != d) continue;
                     float fade = below[i] ? (3 - d) / 3f : (5 - d) / 5f;
                     stroke.setStrokeWidth(Math.max(thin * 0.65f, girth[i] * r));
-                    stroke.setColor(alpha(mix(tones[strand[i]], hot, darkNow ? 0.20f + 0.25f * (1 - fade) : 0.10f), 1f - 0.50f * fade));
+                    stroke.setColor(alpha(mix(tones[strand[i]], hot, darkNow ? 0.06f + 0.16f * (1 - fade) : 0.10f), 1f - 0.45f * fade));
                     curve(canvas, i);
                 }
             }
@@ -532,15 +538,15 @@ final class SkinView extends FrameLayout {
                 trunk(canvas, j);
             }
             for (int j = 0; j < STRANDS && darkNow; j++) {
-                stroke.setStrokeWidth(0.009f * r);
-                stroke.setColor(alpha(hot, 0.80f));
+                stroke.setStrokeWidth(0.007f * r);
+                stroke.setColor(alpha(hot, 0.65f));
                 trunk(canvas, j);
             }
             if (docked) return;
             for (int i = 0; i < parts; i++) {
                 if (depth[i] != 0) continue;
-                fill.setColor(alpha(mix(tones[strand[i]], hot, 0.5f), 0.6f));
-                canvas.drawCircle(sx(toX[i]), sy(toY[i]), thin * 0.8f, fill);
+                fill.setColor(alpha(mix(tones[strand[i]], hot, 0.35f), 0.55f));
+                canvas.drawCircle(sx(toX[i]), sy(toY[i]), thin * 0.5f, fill);
             }
         }
 
@@ -614,8 +620,9 @@ final class SkinView extends FrameLayout {
             int key = ((((w * 31 + h) * 31 + accent) * 31 + second) * 31 + ink) * 31 + (spectrum ? 1 : 0) + (darkNow ? 2 : 0);
             if (key != keptFor || (kept == null && !direct)) {
                 keptFor = key;
-                for (int j = 0; j < STRANDS; j++) tones[j] = spectrum ? SPECTRUM[j] : j == 0 ? accent : j == 1 ? mix(accent, second, 0.40f)
-                        : j == 2 ? mix(accent, darkNow ? 0xFFFFFFFF : 0xFF000000, darkNow ? 0.40f : 0.25f) : j == 3 ? mix(accent, second, 0.75f) : mix(accent, 0xFF3B82F6, 0.55f);
+                for (int j = 0; j < STRANDS; j++) tones[j] = spectrum ? SPECTRUM[j] : j == 0 ? accent : j == 1 ? mix(accent, second, 0.30f)
+                        : j == 2 ? mix(accent, darkNow ? 0xFFFFFFFF : 0xFF000000, 0.22f) : j == 3 ? mix(accent, second, 0.55f) : mix(accent, 0xFF3B82F6, 0.45f);
+                aura.setShader(new RadialGradient(ox, oy - r * 0.42f, r * 0.80f, alpha(accent, 0.34f), alpha(accent, 0f), Shader.TileMode.CLAMP));
                 try {
                     if (kept == null || kept.getWidth() != w || kept.getHeight() != h) {
                         kept = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
@@ -631,14 +638,12 @@ final class SkinView extends FrameLayout {
             }
 
             // A soft light in the crown, brighter with either voice.
-            for (int i = 5; i >= 1; i--) {
-                fill.setColor(alpha(accent, 0.018f + 0.030f * active * lv + 0.008f * breath + 0.014f * think));
-                canvas.drawCircle(ox, oy - r * 0.42f, r * 0.72f * i / 5f, fill);
-            }
+            aura.setAlpha(Math.round(255 * Math.min(1, 0.30f + 0.50f * active * lv + 0.10f * breath + 0.25f * think)));
+            canvas.drawCircle(ox, oy - r * 0.42f, r * 0.80f, aura);
             if (kept != null) {
                 canvas.drawBitmap(kept, 0, 0, null);
                 // Painted over itself, its halos deepen: the whole tree glows with the voice and while thinking.
-                float glow = Math.max(active * lv * 0.85f, think * (0.30f + 0.20f * breath));
+                float glow = Math.max(active * lv * 0.70f, think * (0.18f + 0.14f * breath));
                 if (glow > 0.02f) {
                     lift.setAlpha(Math.round(255 * Math.min(1, glow)));
                     canvas.drawBitmap(kept, 0, 0, lift);
@@ -693,21 +698,21 @@ final class SkinView extends FrameLayout {
                         place(along, roots, rootSpan, j, boughs);
                         float fade = (1f - n / 8f) * (1f - n / 8f);
                         if (n == 0) {
-                            fill.setColor(alpha(lit, weight * 0.35f));
-                            canvas.drawCircle(atX, atY, thin * 4.2f, fill);
+                            fill.setColor(alpha(lit, weight * 0.28f));
+                            canvas.drawCircle(atX, atY, thin * 3.0f, fill);
                         }
                         fill.setColor(alpha(n < 2 ? ink : lit, weight * fade));
-                        canvas.drawCircle(atX, atY, thin * (n == 0 ? 1.8f : 1.6f - 0.13f * n), fill);
+                        canvas.drawCircle(atX, atY, thin * (n == 0 ? 1.6f : 1.35f - 0.12f * n), fill);
                     }
                     // The far end flares as the pulse arrives: a leaf on the way out, a root tip on the way in.
                     float arrive = (p - 0.90f) / 0.10f;
                     if (arrive > 0) {
                         on(inward ? tip : leaf, 1f);
                         float bright = (float) Math.sin(Math.PI * Math.min(1, arrive));
-                        fill.setColor(alpha(lit, weight * bright * 0.40f));
-                        canvas.drawCircle(atX, atY, thin * 5.5f, fill);
+                        fill.setColor(alpha(lit, weight * bright * 0.32f));
+                        canvas.drawCircle(atX, atY, thin * 4.0f, fill);
                         fill.setColor(alpha(ink, weight * bright));
-                        canvas.drawCircle(atX, atY, thin * 1.9f, fill);
+                        canvas.drawCircle(atX, atY, thin * 1.6f, fill);
                     }
                 }
 
@@ -724,10 +729,10 @@ final class SkinView extends FrameLayout {
                 stroke.setStrokeWidth(thin * 2.4f);
                 stroke.setColor(alpha(mix(steel, accent, 0.5f), 0.95f));
                 canvas.drawPath(shape, stroke);
-                fill.setColor(alpha(accent, 0.22f));
-                canvas.drawCircle(qx, qy, thin * 5.5f, fill);
+                fill.setColor(alpha(accent, 0.18f));
+                canvas.drawCircle(qx, qy, thin * 3.6f, fill);
                 fill.setColor(accent);
-                canvas.drawCircle(qx, qy, thin * 2.3f, fill);
+                canvas.drawCircle(qx, qy, thin * 1.7f, fill);
 
                 // A bird flies in when its person is recognised and leaves when the turn is over.
                 if (wanted != NOBODY && (bird == wanted || landed <= 0.01f)) bird = wanted;
@@ -765,8 +770,8 @@ final class SkinView extends FrameLayout {
                 else shape.lineTo(px, py);
             }
             shape.close();
-            fill.setColor(alpha(GOLD, 0.25f));
-            canvas.drawCircle(x, y, big * 1.5f, fill);
+            fill.setColor(alpha(GOLD, 0.14f));
+            canvas.drawCircle(x, y, big * 1.35f, fill);
             fill.setColor(GOLD);
             canvas.drawPath(shape, fill);
         }
